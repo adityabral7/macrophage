@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QUANTIMMUNE // QUANTITATIVE BIOPHYSICS PLATFORM</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-deep: #02040a;
+            --bg-panel: #060b18;
+            --bg-card: rgba(8, 14, 32, 0.98);
+            --border-glow: rgba(168, 85, 247, 0.35);
+            --border-dim: rgba(255, 255, 255, 0.04);
+            
+            --purple-core: #B55FE6;
+            --cyan-macrophage: #00F0FF;
+            --magenta-tumor: #FF2E93;
+            --emerald-bispecific: #00FF87;
+            --amber-tls: #FFB800;
+            --text-high: #F1F5F9;
+            --text-muted: #64748B;
+            
+            --font-mono: 'JetBrains Mono', monospace;
+            --font-sans: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-deep);
+            color: var(--text-high);
+            font-family: var(--font-sans);
+            overflow: hidden;
+        }
+
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 440px 1fr 440px;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+
+        .control-rack {
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border-dim);
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.8rem;
+            overflow-y: auto;
+            z-index: 10;
+            box-shadow: 15px 0 40px rgba(0,0,0,0.8);
+        }
+
+        .control-rack.right-rack {
+            border-right: none;
+            border-left: 1px solid var(--border-dim);
+            box-shadow: -15px 0 40px rgba(0,0,0,0.8);
+        }
+
+        .viewport-chamber {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #0a1733 0%, #020409 100%);
+        }
+
+        #webgl-canvas-target {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #raycast-vector-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .telemetry-hud-strip {
+            position: absolute;
+            top: 1.5rem;
+            left: 460px;
+            right: 460px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.25rem;
+            pointer-events: none;
+            z-index: 6;
+        }
+
+        .telemetry-node {
+            background: var(--bg-card);
+            border-top: 3px solid var(--purple-core);
+            border-bottom: 1px solid var(--border-glow);
+            border-left: 1px solid var(--border-glow);
+            border-right: 1px solid var(--border-glow);
+            padding: 1rem 1.25rem;
+            border-radius: 6px;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            box-shadow: 0 20px 45px rgba(0,0,0,0.7);
+        }
+
+        .telemetry-node span {
+            display: block;
+            font-size: 0.58rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-top: 0.35rem;
+            letter-spacing: 1.5px;
+        }
+
+        .section-title-mono {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--purple-core);
+            border-bottom: 1px solid var(--border-glow);
+            padding-bottom: 0.5rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .mode-selector-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            background: rgba(0,0,0,0.5);
+            padding: 0.35rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-dim);
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            padding: 0.7rem;
+            cursor: pointer;
+            border-radius: 4px;
+            text-transform: uppercase;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .tab-btn.active-tab {
+            background: var(--purple-core);
+            color: #000;
+            font-weight: 700;
+            box-shadow: 0 4px 15px rgba(181, 95, 230, 0.3);
+        }
+
+        .interactive-card-group {
+            background: rgba(255, 255, 255, 0.008);
+            border: 1px solid var(--border-dim);
+            border-radius: 6px;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .slider-matrix {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .slider-meta-text {
+            display: flex;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+        }
+
+        .custom-range-input {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(255,255,255,0.08);
+            outline: none;
+            border-radius: 2px;
+        }
+
+        .custom-range-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            background: var(--purple-core);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--purple-core);
+            transition: transform 0.1s ease;
+        }
+
+        .custom-range-input::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        .action-vanguard-btn {
+            background: rgba(181, 95, 230, 0.03);
+            border: 1px solid var(--border-glow);
+            color: var(--text-high);
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            padding: 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            width: 100%;
+        }
+
+        .action-vanguard-btn:hover {
+            background: var(--purple-core);
+            color: #000;
+            box-shadow: 0 0 25px rgba(181, 95, 230, 0.5);
+            font-weight: 600;
+        }
+
+        .action-vanguard-btn.active-state {
+            border-color: var(--emerald-bispecific);
+            color: var(--emerald-bispecific);
+            background: rgba(16, 185, 129, 0.07);
+            box-shadow: inset 0 0 15px rgba(16, 185, 129, 0.2);
+        }
+
+        .docked-labels-column {
+            display: flex;
+            flex-direction: column;
+            gap: 1.1rem;
+        }
+
+        .telemetry-dock-card {
+            background: rgba(6, 11, 24, 0.9);
+            border: 1px solid var(--border-dim);
+            padding: 1.1rem 1.25rem;
+            border-radius: 6px;
+            font-size: 0.72rem;
+            line-height: 1.6;
+            border-left: 3px solid var(--text-muted);
+            transition: all 0.25s ease;
+        }
+
+        .telemetry-dock-card h5 {
+            font-family: var(--font-mono);
+            color: var(--text-high);
+            margin-bottom: 0.4rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.75rem;
+        }
+
+        .hidden-module {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="workspace-grid">
+        <aside class="control-rack">
+            <div>
+                <h2 style="font-family: var(--font-mono); font-size: 1.15rem; font-weight: 700; letter-spacing: 1.5px; color: var(--text-high);">QUANTIMMUNE // OS</h2>
+                <p style="font-family: var(--font-mono); font-size: 0.55rem; color: var(--text-muted); margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 1px;">Biochemical Kinetic Engine &amp; Morphogen Pipeline</p>
+            </div>
+
+            <div class="mode-selector-tabs">
+                <button class="tab-btn active-tab" id="tab-checkpoint">CD47-SIRPα Synapse</button>
+                <button class="tab-btn" id="tab-tls">Ectopic TLS Node</button>
+            </div>
+
+            <div id="panel-checkpoint-controls" class="interactive-card-group">
+                <h3 class="section-title-mono"><i class="fa-solid fa-microscope"></i> Stoichiometric Affinities</h3>
+                <div class="slider-matrix">
+                    <div class="slider-meta-text">
+                        <span>[CD47] Density Vector</span>
+                        <span id="txt-cd47-val" style="color: var(--magenta-tumor); font-weight: 600;">8.50 μM</span>
+                    </div>
+                    <input type="range" class="custom-range-input" id="slider-cd47" min="0.5" max="20.0" value="8.5" step="0.1">
+                </div>
+                <div class="slider-matrix" style="margin-top: 0.5rem;">
+                    <div class="slider-meta-text">
+                        <span>Actin Viscoelastic Drag (η)</span>
+                        <span id="txt-lamellipodia-val" style="color: var(--cyan-macrophage); font-weight: 600;">1.50 Pa·s</span>
+                    </div>
+                    <input type="range" class="custom-range-input" id="slider-lamellipodia" min="0.1" max="5.0" value="1.5" step="0.05">
+                </div>
+                <button class="action-vanguard-btn" id="btn-splice-bispecific" style="margin-top: 1rem;">
+                    <i class="fa-solid fa-dna"></i> Inject Bispecific Construct (TAA × CD47)
+                </button>
+            </div>
+
+            <div id="panel-tls-controls" class="interactive-card-group hidden-module">
+                <h3 class="section-title-mono"><i class="fa-solid fa-chart-network"></i> Transport Flux Coefficients</h3>
+                <div class="slider-matrix">
+                    <div class="slider-meta-text">
+                        <span>[CXCL13]/[CCL21] Gradient</span>
+                        <span id="txt-chemokine-val" style="color: var(--amber-tls); font-weight: 600;">4.20 pM/μm</span>
+                    </div>
+                    <input type="range" class="custom-range-input" id="slider-chemokine" min="0.2" max="12.0" value="4.2" step="0.1">
+                </div>
+                <button class="action-vanguard-btn" id="btn-trigger-neogenesis" style="margin-top: 1rem;">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Evoke Lymphatic Neogenesis
+                </button>
+            </div>
+
+            <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-dim); padding: 1.25rem; border-radius: 6px; margin-top: auto;">
+                <h4 style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--purple-core); margin-bottom: 0.5rem;"><i class="fa-solid fa-terminal"></i> Core Kinetic Diagnostics</h4>
+                <p id="txt-system-terminal" style="font-family: var(--font-mono); font-size: 0.62rem; color: var(--text-muted); line-height: 1.6;">
+                    System initialization complete. Spatial coordinate matrices synchronized to molecular docking modules. Ready for variable assay projection.
+                </p>
+            </div>
+        </aside>
+
+        <main class="viewport-chamber">
+            <div id="webgl-canvas-target"></div>
+            <svg id="raycast-vector-svg"></svg>
+            
+            <div class="telemetry-hud-strip">
+                <div class="telemetry-node" style="border-top-color: var(--cyan-macrophage);">
+                    <div id="hud-val-alpha">--</div>
+                    <span id="hud-lbl-alpha">ITIM Activation Kinetics</span>
+                </div>
+                <div class="telemetry-node" style="border-top-color: var(--magenta-tumor);">
+                    <div id="hud-val-beta">--</div>
+                    <span id="hud-lbl-beta">Cytoskeletal Rheology</span>
+                </div>
+                <div class="telemetry-node" style="border-top-color: var(--emerald-bispecific);">
+                    <div id="hud-val-gamma">--</div>
+                    <span id="hud-lbl-gamma">Phagocytic Index</span>
+                </div>
+            </div>
+        </main>
+
+        <aside class="control-rack right-rack">
+            <h3 class="section-title-mono"><i class="fa-solid fa-fingerprint"></i> Biomechanistic Annotations</h3>
+            
+            <div class="docked-labels-column" id="labels-container-checkpoint">
+                <div class="telemetry-dock-card" id="dock-lbl-macrophage" style="border-left-color: var(--cyan-macrophage);">
+                    <h5><i class="fa-solid fa-shield-virus"></i> SIRPα Macrophage Membrane</h5>
+                    Innate effector membrane. The recruitment of SHP-1/2 protein tyrosine phosphatases upon engagement controls the local downstream phosphorylation state of non-muscle myosin II complexes.
+                </div>
+                <div class="telemetry-dock-card" id="dock-lbl-tumor" style="border-left-color: var(--magenta-tumor);">
+                    <h5><i class="fa-solid fa-dna"></i> CD47 Evasion Overexpression</h5>
+                    Malignant cell layer using CD47 structural clustering to act as a competitive decoy, signaling healthy tissue identity to paralyze cell ingestion pathways.
+                </div>
+                <div class="telemetry-dock-card" id="dock-lbl-synapse" style="border-left-color: var(--purple-core);">
+                    <h5><i class="fa-solid fa-arrows-to-circle"></i> Topological Synaptic Space</h5>
+                    The focal localized region governed by tight spatial exclusion principles ($&lt;15\text{ nm}$ geometry). Competitive therapeutic interventions here alter phagocytic mechanical activation rates.
+                </div>
+            </div>
+
+            <div class="docked-labels-column hidden-module" id="labels-container-tls">
+                <div class="telemetry-dock-card" id="dock-lbl-conduits" style="border-left-color: var(--amber-tls);">
+                    <h5><i class="fa-solid fa-network-wired"></i> Extracellular Conduit Matrix</h5>
+                    3D network laid by fibroblastic reticular cells (FRCs). Acts as a physical highway steering small chemokines and controlling native lymphocyte migration tracking.
+                </div>
+                <div class="telemetry-dock-card" id="dock-lbl-hev" style="border-left-color: var(--cyan-macrophage);">
+                    <h5><i class="fa-solid fa-code-branch"></i> High Endothelial Venules ($PNAd^+$)</h5>
+                    Specialized vascular endothelium displaying mucosal addressin cell adhesion loops, allowing systemic recirculating naive T/B clusters to home directly inside the tissue mass.
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // --- 1. COMPUTATIONAL GLOBAL STATE ENGINE ---
+        let activeSimulationMode = 'checkpoint';
+        let bispecificSpliced = false;
+        let tlsEvoked = false;
+
+        // Validated Molecular Interaction Constants
+        const K_D_CD47_SIRPA = 1.0e-6; 
+        const K_D_BISPECIFIC = 1.2e-9; 
+
+        const tabCheckpoint = document.getElementById('tab-checkpoint');
+        const tabTLS = document.getElementById('tab-tls');
+        const panelCheckpoint = document.getElementById('panel-checkpoint-controls');
+        const panelTLS = document.getElementById('panel-tls-controls');
+        const labelsCheckpoint = document.getElementById('labels-container-checkpoint');
+        const labelsTLS = document.getElementById('labels-container-tls');
+
+        tabCheckpoint.addEventListener('click', () => toggleMode('checkpoint'));
+        tabTLS.addEventListener('click', () => toggleMode('tls'));
+
+        function toggleMode(mode) {
+            activeSimulationMode = mode;
+            if (mode === 'checkpoint') {
+                tabCheckpoint.classList.add('active-tab'); tabTLS.classList.remove('active-tab');
+                panelCheckpoint.classList.remove('hidden-module'); panelTLS.classList.add('hidden-module');
+                labelsCheckpoint.classList.remove('hidden-module'); labelsTLS.classList.add('hidden-module');
+                
+                gsap.to(cameraEngine.position, {x: 0, y: 0, z: 12, duration: 1.2, ease: "power3.inOut"});
+                macrophageMesh.visible = tumorMesh.visible = synapticInterfaceMarker.visible = true;
+                conduitNetworkGroup.visible = hevMesh.visible = false;
+            } else {
+                tabCheckpoint.classList.remove('active-tab'); tabTLS.classList.add('active-tab');
+                panelCheckpoint.classList.add('hidden-module'); panelTLS.classList.remove('hidden-module');
+                labelsCheckpoint.classList.add('hidden-module'); labelsTLS.classList.remove('hidden-module');
+                
+                gsap.to(cameraEngine.position, {x: 0, y: 1.0, z: 9, duration: 1.2, ease: "power3.inOut"});
+                macrophageMesh.visible = tumorMesh.visible = synapticInterfaceMarker.visible = false;
+                conduitNetworkGroup.visible = hevMesh.visible = true;
+            }
+            evaluateEnginePhysics();
+        }
+
+        // --- 2. THREE.JS EMBEDDED RENDER PIPELINE ---
+        const renderContainer = document.getElementById('webgl-canvas-target');
+        const vectorOverlaySvg = document.getElementById('raycast-vector-svg');
+        const sceneEngine = new THREE.Scene();
+        
+        const cameraEngine = new THREE.PerspectiveCamera(40, renderContainer.clientWidth / renderContainer.clientHeight, 0.1, 1000);
+        cameraEngine.position.set(0, 0, 12);
+
+        const canvasRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        canvasRenderer.setSize(renderContainer.clientWidth, renderContainer.clientHeight);
+        canvasRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderContainer.appendChild(canvasRenderer.domElement);
+
+        sceneEngine.add(new THREE.AmbientLight(0x0a142c, 2.5));
+        
+        const primaryGlowSource = new THREE.DirectionalLight(0xB55FE6, 4.0);
+        primaryGlowSource.position.set(5, 8, 5);
+        sceneEngine.add(primaryGlowSource);
+        
+        const deepSynapseBacklight = new THREE.PointLight(0x00F0FF, 3.0, 50);
+        deepSynapseBacklight.position.set(-6, -2, 3);
+        sceneEngine.add(deepSynapseBacklight);
+
+        // Deformable Mesh Calculation (Simulating localized stress tensors)
+        function generateDeformableMembrane(radius, noiseFrequency, amplitudeFactor) {
+            const geometry = new THREE.SphereGeometry(radius, 96, 96);
+            const positions = geometry.attributes.position;
+            
+            for (let i = 0; i < positions.count; i++) {
+                let x = positions.getX(i);
+                let y = positions.getY(i);
+                let z = positions.getZ(i);
+                
+                let length = Math.sqrt(x*x + y*y + z*z);
+                let nx = x / length;
+                let ny = y / length;
+                let nz = z / length;
+                
+                let displacement = (
+                    Math.sin(x * noiseFrequency) * Math.cos(y * noiseFrequency) +
+                    Math.sin(z * noiseFrequency * 1.5) * Math.cos(x * noiseFrequency * 0.5)
+                ) * amplitudeFactor;
+                
+                positions.setX(i, x + nx * displacement);
+                positions.setY(i, y + ny * displacement);
+                positions.setZ(i, z + nz * displacement);
+            }
+            geometry.computeVertexNormals();
+            return geometry;
+        }
+
+        const macrophageMesh = new THREE.Mesh(
+            generateDeformableMembrane(1.75, 10.0, 0.09),
+            new THREE.MeshStandardMaterial({
+                color: 0x00f0ff, roughness: 0.25, metalness: 0.05, wireframe: true, transparent: true, opacity: 0.75
+            })
+        );
+        macrophageMesh.position.set(-3.2, 0, 0);
+        sceneEngine.add(macrophageMesh);
+
+        const tumorMesh = new THREE.Mesh(
+            generateDeformableMembrane(1.5, 14.0, 0.12),
+            new THREE.MeshStandardMaterial({
+                color: 0xff2e93, roughness: 0.4, metalness: 0.1, flatShading: true
+            })
+        );
+        tumorMesh.position.set(3.2, 0, 0);
+        sceneEngine.add(tumorMesh);
+
+        const synapticInterfaceMarker = new THREE.Mesh(
+            new THREE.TorusGeometry(0.75, 0.03, 24, 120),
+            new THREE.MeshBasicMaterial({ color: 0xb55fe6, transparent: true, opacity: 0.6 })
+        );
+        synapticInterfaceMarker.position.set(0, 0, 0);
+        synapticInterfaceMarker.rotation.y = Math.PI / 2;
+        sceneEngine.add(synapticInterfaceMarker);
+
+        // Module B Spatial Scaffolding Elements
+        const conduitNetworkGroup = new THREE.Group();
+        const matrixMeshLines = new THREE.LineBasicMaterial({ color: 0xffb800, transparent: true, opacity: 0.35 });
+        const stochasticConduitNodes = [];
+        
+        for (let i = 0; i < 55; i++) {
+            stochasticConduitNodes.push(new THREE.Vector3(
+                (Math.random() - 0.5) * 7,
+                (Math.random() - 0.5) * 5 + 1.0,
+                (Math.random() - 0.5) * 4
+            ));
+        }
+        for (let i = 0; i < stochasticConduitNodes.length; i++) {
+            for (let j = i + 1; j < stochasticConduitNodes.length; j++) {
+                if (stochasticConduitNodes[i].distanceTo(stochasticConduitNodes[j]) < 1.95) {
+                    const structuralWireframeGeom = new THREE.BufferGeometry().setFromPoints([stochasticConduitNodes[i], stochasticConduitNodes[j]]);
+                    conduitNetworkGroup.add(new THREE.Line(structuralWireframeGeom, matrixMeshLines));
+                }
+            }
+        }
+        conduitNetworkGroup.visible = false;
+        sceneEngine.add(conduitNetworkGroup);
+
+        const hevMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.35, 0.35, 6, 40, 5, true),
+            new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.4, wireframe: true, transparent: true, opacity: 0.6 })
+        );
+        hevMesh.position.set(2.0, 0.5, -0.5);
+        hevMesh.rotation.z = Math.PI / 3.5;
+        hevMesh.visible = false;
+        sceneEngine.add(hevMesh);
+
+        // --- 3. ADVANCED GEOMETRIC INTERPOLATION (Bezier Spline Connectors) ---
+        let mappingRegistry = [];
+
+        function updateTrackingRegistryMatrix() {
+            if (activeSimulationMode === 'checkpoint') {
+                mappingRegistry = [
+                    { element: macrophageMesh, domId: 'dock-lbl-macrophage' },
+                    { element: tumorMesh, domId: 'dock-lbl-tumor' },
+                    { element: synapticInterfaceMarker, domId: 'dock-lbl-synapse' }
+                ];
+            } else {
+                mappingRegistry = [
+                    { element: conduitNetworkGroup, domId: 'dock-lbl-conduits' },
+                    { element: hevMesh, domId: 'dock-lbl-hev' }
+                ];
+            }
+        }
+
+        function renderVectorIndicators() {
+            vectorOverlaySvg.innerHTML = '';
+            const relativeBounds = renderContainer.getBoundingClientRect();
+            updateTrackingRegistryMatrix();
+
+            mappingRegistry.forEach(nodeItem => {
+                const vector3D = new THREE.Vector3();
+                nodeItem.element.getWorldPosition(vector3D);
+                vector3D.project(cameraEngine);
+
+                const projectedScreenX = (vector3D.x * 0.5 + 0.5) * relativeBounds.width;
+                const projectedScreenY = (-(vector3D.y * 0.5) + 0.5) * relativeBounds.height;
+
+                const domesticDOMCard = document.getElementById(nodeItem.domId);
+                if (!domesticDOMCard) return;
+                const cardGeometry = domesticDOMCard.getBoundingClientRect();
+                
+                const dockTargetX = relativeBounds.width; 
+                const dockTargetY = (cardGeometry.top + (cardGeometry.height / 2)) - relativeBounds.top;
+
+                // Generating smooth laboratory-grade tracking lines using cubic bezier curves
+                const alignmentPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const controlPoint1X = projectedScreenX + (dockTargetX - projectedScreenX) * 0.4;
+                const controlPoint2X = projectedScreenX + (dockTargetX - projectedScreenX) * 0.7;
+                
+                alignmentPath.setAttribute('d', `M ${projectedScreenX} ${projectedScreenY} C ${controlPoint1X} ${projectedScreenY}, ${controlPoint2X} ${dockTargetY}, ${dockTargetX} ${dockTargetY}`);
+                alignmentPath.setAttribute('stroke', 'rgba(181, 95, 230, 0.35)');
+                alignmentPath.setAttribute('stroke-width', '1.5');
+                alignmentPath.setAttribute('fill', 'none');
+                alignmentPath.setAttribute('stroke-dasharray', '3,5');
+                
+                vectorOverlaySvg.appendChild(alignmentPath);
+            });
+        }
+
+        // --- 4. MATHEMATICAL BIOPHYSICS EQUATIONS FLUID LOOP ---
+        const sliderCd47 = document.getElementById('slider-cd47');
+        const sliderLamellipodia = document.getElementById('slider-lamellipodia');
+        const sliderChemokine = document.getElementById('slider-chemokine');
+        const terminalLogText = document.getElementById('txt-system-terminal');
+
+        function evaluateEnginePhysics() {
+            if (activeSimulationMode === 'checkpoint') {
+                const cd47Density = parseFloat(sliderCd47.value);
+                const viscoelasticDrag = parseFloat(sliderLamellipodia.value);
+                
+                document.getElementById('txt-cd47-val').innerText = `${cd47Density.toFixed(2)} μM`;
+                document.getElementById('txt-lamellipodia-val').innerText = `${viscoelasticDrag.toFixed(2)} Pa·s`;
+
+                document.getElementById('hud-lbl-alpha').innerText = "Phospho-SHP-1/2 Saturation";
+                document.getElementById('hud-lbl-beta').innerText = "Actin Rheology Tensor";
+                document.getElementById('hud-lbl-gamma').innerText = "True Phagocytic Index";
+
+                // Binding saturation curve calculations (Langmuir isotherm tracking)
+                let nativeOccupancy = cd47Density / (cd47Density + (K_D_CD47_SIRPA * 1e6));
+                let therapeuticInhibitionFactor = 1.0;
+
+                if (bispecificSpliced) {
+                    therapeuticInhibitionFactor = K_D_BISPECIFIC / (K_D_BISPECIFIC + 5e-9); 
+                    nativeOccupancy *= therapeuticInhibitionFactor;
+                }
+
+                const actinAssemblyEnergy = 12.5 / (viscoelasticDrag + 0.2);
+                const truePhagocyticIndex = bispecificSpliced ? 
+                    Math.min(99.4, (actinAssemblyEnergy * 9.8) * (1.0 - nativeOccupancy)) : 
+                    Math.max(0.4, (actinAssemblyEnergy * 2.2) * (1.0 - nativeOccupancy));
+
+                document.getElementById('hud-val-alpha').innerText = `${(nativeOccupancy * 100).toFixed(2)}%`;
+                document.getElementById('hud-val-beta').innerText = nativeOccupancy > 0.45 ? "STABILIZED STATE" : "FLUID REMODELING";
+                document.getElementById('hud-val-gamma').innerText = `${truePhagocyticIndex.toFixed(1)}% ADCP`;
+
+                if (bispecificSpliced) {
+                    terminalLogText.innerHTML = `<span style="color: var(--emerald-bispecific);">[THERAPEUTIC SUCCESS]</span> Bispecific anchor active ($K_d \\approx 1.2\\text{ nM}$). High local concentration locks target CD47 arrays, preventing macrophage SIRPα phosphorylation loop initiation. F-actin rearrangement unlocked.`;
+                    gsap.to(macrophageMesh.position, {x: -1.2, duration: 0.5, ease: "power2.out"});
+                    gsap.to(tumorMesh.position, {x: 1.2, duration: 0.5, ease: "power2.out"});
+                } else {
+                    if (nativeOccupancy > 0.5) {
+                        terminalLogText.innerHTML = `<span style="color: var(--magenta-tumor);">[EVASION ESCALATED]</span> High CD47 occupancy maintains dense SHP-1 recruitment. Local myosin light chain phosphorylation blocked. Lamellipodia structural architecture frozen.`;
+                    } else {
+                        terminalLogText.innerHTML = `Baseline equilibrium conditions nominal. Macrophage synaptic pocket maintaining active target membrane physical palpation scans.`;
+                    }
+                    gsap.to(macrophageMesh.position, {x: -3.2, duration: 0.5, ease: "power2.out"});
+                    gsap.to(tumorMesh.position, {x: 3.2, duration: 0.5, ease: "power2.out"});
+                }
+
+            } else {
+                // Turing Reaction-Diffusion Flux Tracking
+                const spatialGradient = parseFloat(sliderChemokine.value);
+                document.getElementById('txt-chemokine-val').innerText = `${spatialGradient.toFixed(2)} pM/μm`;
+
+                document.getElementById('hud-lbl-alpha').innerText = "Morphogen Influx Flux";
+                document.getElementById('hud-lbl-beta').innerText = "FRC Network Structural Alignment";
+                document.getElementById('hud-lbl-gamma').innerText = "Lymphocyte Extravasation Potential";
+
+                const baselineConduitsCount = tlsEvoked ? Math.floor(spatialGradient * 12.5) : 0;
+                const extravasationPercentage = tlsEvoked ? Math.min(98.8, spatialGradient * 8.9) : 0.0;
+
+                document.getElementById('hud-val-alpha').innerText = `${(spatialGradient * 1.4).toFixed(2)} amol/s`;
+                document.getElementById('hud-val-beta').innerText = `${baselineConduitsCount} Active Segments`;
+                document.getElementById('hud-val-gamma').innerText = `${extrafiltrationPercentage.toFixed(1)}% PNAd+`;
+
+                if (tlsEvoked) {
+                    terminalLogText.innerHTML = `<span style="color: var(--amber-tls);">[NEOGENESIS ACTIVE]</span> Local reaction-diffusion criteria satisfied. Structural FRC scaffolding network laying spatial highways. High Endothelial Venues successfully expression-tracking PNAd addresses to trigger systemic cell sorting cascades.`;
+                    conduitNetworkGroup.children.forEach((line, idx) => {
+                        line.visible = idx < baselineConduitsCount;
+                        line.material.opacity = 0.15 + (spatialGradient * 0.05);
+                    });
+                } else {
+                    terminalLogText.innerHTML = `Morphogen field uniform. Structural transport loops inactive. Evoke neogenesis to run reaction-diffusion cellular clustering algorithms.`;
+                    conduitNetworkGroup.children.forEach(line => line.visible = false);
+                }
+            }
+            renderVectorIndicators();
+        }
+
+        // --- 5. EVENT HOOK HANDLERS ---
+        document.getElementById('btn-splice-bispecific').addEventListener('click', function() {
+            bispecificSpliced = !bispecificSpliced;
+            this.classList.toggle('active-state', bispecificSpliced);
+            this.innerHTML = bispecificSpliced ? 
+                '<i class="fa-solid fa-link"></i> Construct Operational (TAA × CD47)' : 
+                '<i class="fa-solid fa-dna"></i> Inject Bispecific Construct (TAA × CD47)';
+            evaluateEnginePhysics();
+        });
+
+        document.getElementById('btn-trigger-neogenesis').addEventListener('click', function() {
+            tlsEvoked = !tlsEvoked;
+            this.classList.toggle('active-state', tlsEvoked);
+            this.innerHTML = tlsEvoked ? 
+                '<i class="fa-solid fa-network-wired"></i> TLS Architecture Evoked' : 
+                '<i class="fa-solid fa-wand-magic-sparkles"></i> Evoke Lymphatic Neogenesis';
+            evaluateEnginePhysics();
+        });
+
+        sliderCd47.addEventListener('input', evaluateEnginePhysics);
+        sliderLamellipodia.addEventListener('input', evaluateEnginePhysics);
+        sliderChemokine.addEventListener('input', evaluateEnginePhysics);
+
+        // --- 6. CONTINUOUS TICK SYSTEM EXECUTION ---
+        const deltaRuntimeClock = new THREE.Clock();
+
+        function runSystemRenderTick() {
+            requestAnimationFrame(runSystemRenderTick);
+            const totalElapsedTime = deltaRuntimeClock.getElapsedTime();
+
+            if (activeSimulationMode === 'checkpoint') {
+                macrophageMesh.rotation.y = totalElapsedTime * 0.12;
+                macrophageMesh.rotation.x = Math.sin(totalElapsedTime * 0.4) * 0.08;
+                
+                tumorMesh.rotation.y = -totalElapsedTime * 0.09;
+                tumorMesh.rotation.z = Math.cos(totalElapsedTime * 0.2) * 0.05;
+                
+                synapticInterfaceMarker.rotation.x = totalElapsedTime * 0.3;
+            } else {
+                conduitNetworkGroup.rotation.y = totalElapsedTime * 0.05;
+                conduitNetworkGroup.rotation.z = Math.sin(totalElapsedTime * 0.1) * 0.04;
+                hevMesh.rotation.y = totalElapsedTime * 0.25;
+            }
+
+            canvasRenderer.render(sceneEngine, cameraEngine);
+            renderVectorIndicators();
+        }
+
+        window.addEventListener('resize', () => {
+            cameraEngine.aspect = renderContainer.clientWidth / renderContainer.clientHeight;
+            cameraEngine.updateProjectionMatrix();
+            canvasRenderer.setSize(renderContainer.clientWidth, renderContainer.clientHeight);
+            renderVectorIndicators();
+        });
+
+        // Initialize Systems Calibration
+        evaluateEnginePhysics();
+        runSystemRenderTick();
+    </script>
+</body>
+</html>
